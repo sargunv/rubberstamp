@@ -92,7 +92,9 @@ function ActivityRow({
     />
   ) : null;
   const unitScores =
-    plan && !ruled(plan) ? <UnitScores decisions={plan.decisions} /> : null;
+    plan && !ruled(plan) ? (
+      <UnitScores decisions={plan.decisions} asks={plan.asks} />
+    ) : null;
   return (
     <LedgerRow
       number={item.number}

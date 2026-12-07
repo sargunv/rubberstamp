@@ -1,6 +1,6 @@
 import * as v from "valibot";
 
-import { UnitDecision } from "./ci.ts";
+import { AskScore, UnitDecision } from "./ci.ts";
 import { Preview, PreviewGroup } from "./preview.ts";
 
 /** The signed-in user. */
@@ -113,6 +113,7 @@ export const PlanEntry = v.object({
   /** Null when a rule planned every unit without asking Jev. */
   model: v.nullable(v.string()),
   decisions: v.array(UnitDecision),
+  asks: v.array(AskScore),
   inputTokens: v.number(),
   createdAt: v.string(),
 });

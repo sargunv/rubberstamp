@@ -84,6 +84,7 @@ describe("runPlanJob", () => {
         { unit: "linux-x64", threshold: 0.5, run: true, score: 0.9, rule: "" },
         { unit: "macos", threshold: 0.5, run: false, score: 0.2, rule: "" },
       ],
+      asks: [],
     });
     expect(JSON.stringify(requests[0]?.state)).toContain(
       "M src/map.cpp (+3 -1)",
@@ -360,6 +361,7 @@ describe("runPlanJob since a unit last passed", () => {
         { unit: "linux-x64", threshold: 0.5, run: true, score: 0.9, rule: "" },
         { unit: "macos", threshold: 0.5, run: false, score: 0.2, rule: "" },
       ],
+      asks: [],
     });
     expect(repo.compared).toEqual([]);
     expect(requests[0]?.state).not.toHaveProperty("change.scope");
@@ -413,6 +415,7 @@ describe("runPlanJob since a unit last passed", () => {
         },
         { unit: "macos", threshold: 0.5, run: false, score: 0.2, rule: "" },
       ],
+      asks: [],
     });
     // Only the unit left is asked about, on the whole change.
     expect(Object.keys(requests[0]?.questions ?? {})).toEqual(["unit:macos"]);
@@ -499,6 +502,7 @@ describe("runPlanJob since a unit last passed", () => {
           },
           { unit: "macos", threshold: 0.5, run: false, score: 0.2, rule: "" },
         ],
+        asks: [],
       });
       expect(requests).toHaveLength(1);
       expect(requests[0]?.state).not.toHaveProperty("change.scope");
@@ -544,6 +548,7 @@ describe("runPlanJob since a unit last passed", () => {
           since: OLD,
         },
       ],
+      asks: [],
     });
     expect(requests).toHaveLength(1);
     expect(requests[0]?.state).toMatchObject({
@@ -658,6 +663,7 @@ describe("runPlanJob since a unit last passed", () => {
         { unit: "linux-x64", threshold: 0.5, run: true, score: 0.9, rule: "" },
         { unit: "macos", threshold: 0.5, run: false, score: 0.2, rule: "" },
       ],
+      asks: [],
     });
     expect(requests).toHaveLength(1);
     expect(requests[0]?.state).not.toHaveProperty("change.scope");
@@ -697,5 +703,55 @@ describe("runPlanJob since a unit last passed", () => {
         ],
       },
     });
+  });
+
+  it("records rule ask scores alongside decisions", async () => {
+    const configWithAsk = `
+version: 1
+ci:
+  units:
+    linux-x64: { covers: Linux. }
+    macos:
+      covers: macOS.
+      rules:
+        - if:
+            ask:
+              question: Does this change rendering?
+              threshold: 0.7
+          then: apply
+`;
+    const store = new FakeStore();
+    const outcome = await runPlanJob(
+      job,
+      deps(new FakeRepo(configWithAsk, pull), store, {
+        ask: async () => ({
+          model: "jev-1.14.0",
+          answers: {
+            "unit:linux-x64": { type: "noul", noul: 0.9 },
+            "unit:macos": { type: "noul", noul: 0.3 },
+            "ask:1": { type: "noul", noul: 0.75 },
+          },
+          usage: { input_tokens: 1000 },
+        }),
+      }),
+    );
+
+    expect(outcome).toEqual({
+      status: "planned",
+      decisions: [
+        { unit: "linux-x64", threshold: 0.5, run: true, score: 0.9, rule: "" },
+        {
+          unit: "macos",
+          threshold: 0.5,
+          run: true,
+          score: 0.3,
+          rule: "rule 1",
+        },
+      ],
+      asks: [{ question: "Does this change rendering?", score: 0.75 }],
+    });
+    expect(store.plans[0]?.asks).toEqual([
+      { question: "Does this change rendering?", score: 0.75 },
+    ]);
   });
 });

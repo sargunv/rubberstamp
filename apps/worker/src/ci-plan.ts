@@ -2,6 +2,7 @@ import {
   ciConfigHash,
   ciUnits,
   parseConfig,
+  type AskScore,
   type UnitDecision,
 } from "@sargunv/rubberstamp-core";
 import * as v from "valibot";
@@ -47,6 +48,7 @@ export type PlanReady = {
   /** The ids of the units that run. */
   units: string[];
   decisions: UnitDecision[];
+  asks: AskScore[];
   /** Why everything runs without a plan, when there is none. */
   reason?: string;
   /** The repository's dashboard. */
@@ -169,7 +171,15 @@ export async function ciPlan(
   const url = `${deps.origin}/github.com/${repository.full_name}`;
   const everything = (reason: string): PlanReply => ({
     code: 200,
-    body: { status: "ready", all: true, units: [], decisions: [], reason, url },
+    body: {
+      status: "ready",
+      all: true,
+      units: [],
+      decisions: [],
+      asks: [],
+      reason,
+      url,
+    },
   });
   const file = await repo.config();
   if (file === null) return everything("no config");
@@ -219,14 +229,14 @@ export async function ciPlan(
   };
   const plan = await deps.store.findPlan(key);
   if (plan !== null) {
-    const { decisions } = plan;
+    const { decisions, asks } = plan;
     // A unit that passed already is decided without a score but doesn't run.
     const all = decisions.every((d) => d.run && d.score === null);
     const units = decisions.filter((d) => d.run).map((d) => d.unit);
     await record(all ? configured : units, plan.base);
     return {
       code: 200,
-      body: { status: "ready", all, units, decisions, url },
+      body: { status: "ready", all, units, decisions, asks, url },
     };
   }
   // An old run of a push that a newer one replaced; only the head is planned.

@@ -1,4 +1,5 @@
 import {
+  AskScore,
   LogEntry,
   PlanEntry,
   UnitDecision,
@@ -49,6 +50,7 @@ const PlanRow = v.pipe(
     head_sha: v.string(),
     model: v.nullable(v.string()),
     decisions: v.string(),
+    asks: v.string(),
     input_tokens: v.number(),
     created_at: v.string(),
   }),
@@ -58,6 +60,7 @@ const PlanRow = v.pipe(
     head: row.head_sha,
     model: row.model,
     decisions: JSON.parse(row.decisions),
+    asks: JSON.parse(row.asks),
     inputTokens: row.input_tokens,
     createdAt: sqliteTime(row.created_at),
   })),
@@ -144,11 +147,16 @@ export type CiPlan = {
   base: string;
   model: string | null;
   decisions: UnitDecision[];
+  asks: AskScore[];
   inputTokens: number;
 };
 
-/** A saved plan's decisions, and the base commit it was judged against. */
-export type FoundPlan = { decisions: UnitDecision[]; base: string };
+/** A saved plan's decisions, ask scores, and the base commit it was judged against. */
+export type FoundPlan = {
+  decisions: UnitDecision[];
+  asks: AskScore[];
+  base: string;
+};
 
 /** A workflow run's attempt, and the units its plan step told it to execute. */
 export type CiRun = {
@@ -386,18 +394,23 @@ export class CloudflareStore implements Store {
   async findPlan(key: PlanKey): Promise<FoundPlan | null> {
     const row = await this.db
       .prepare(
-        `SELECT decisions, base_sha FROM ci_plans
+        `SELECT decisions, asks, base_sha FROM ci_plans
          WHERE repo_id = ? AND number = ? AND head_sha = ? AND base_ref = ? AND config = ?`,
       )
       .bind(key.repoId, key.number, key.head, key.baseRef, key.config)
       .first();
     if (row === null) return null;
     const plan = v.parse(
-      v.object({ decisions: v.string(), base_sha: v.string() }),
+      v.object({
+        decisions: v.string(),
+        asks: v.string(),
+        base_sha: v.string(),
+      }),
       row,
     );
     return {
       decisions: v.parse(v.array(UnitDecision), JSON.parse(plan.decisions)),
+      asks: v.parse(v.array(AskScore), JSON.parse(plan.asks)),
       base: plan.base_sha,
     };
   }
@@ -407,8 +420,8 @@ export class CloudflareStore implements Store {
     await this.db
       .prepare(
         `INSERT OR IGNORE INTO ci_plans
-           (installation_id, repo_id, repo, number, title, head_sha, base_ref, base_sha, config, model, decisions, input_tokens)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           (installation_id, repo_id, repo, number, title, head_sha, base_ref, base_sha, config, model, decisions, asks, input_tokens)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         plan.installationId,
@@ -422,6 +435,7 @@ export class CloudflareStore implements Store {
         plan.config,
         plan.model,
         JSON.stringify(plan.decisions),
+        JSON.stringify(plan.asks),
         plan.inputTokens,
       )
       .run();
@@ -573,6 +587,7 @@ export class CloudflareStore implements Store {
            r.created_at AS run_created_at,
            p.title AS plan_title, p.head_sha AS plan_head_sha,
            p.model AS plan_model, p.decisions AS plan_decisions,
+           p.asks AS plan_asks,
            p.input_tokens AS plan_input_tokens, p.created_at AS plan_created_at
          FROM items i
          LEFT JOIN runs r ON r.number = i.number

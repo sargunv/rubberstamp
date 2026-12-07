@@ -1,6 +1,7 @@
 import {
   ciConfigHash,
   parseConfig,
+  type AskScore,
   type UnitDecision,
 } from "@sargunv/rubberstamp-core";
 import * as v from "valibot";
@@ -79,6 +80,7 @@ function setup(
     head: string,
     decisions: UnitDecision[],
     source = CONFIG,
+    asks: AskScore[] = [],
   ) => {
     const parsed = parseConfig(source);
     if (!parsed.ok) throw new Error(parsed.errors.join("\n"));
@@ -93,6 +95,7 @@ function setup(
       base: "base123",
       model: "jev-1.13.0",
       decisions,
+      asks,
       inputTokens: 1000,
       config: await ciConfigHash(parsed.config),
     });
@@ -101,9 +104,12 @@ function setup(
 }
 
 describe("ciPlan", () => {
-  it("answers with the saved plan's running units", async () => {
+  it("answers with the saved plan's running units and ask scores", async () => {
     const { deps, save } = setup();
-    await save(HEAD, judged);
+    const asks: AskScore[] = [
+      { question: "Does it touch shaders?", score: 0.8 },
+    ];
+    await save(HEAD, judged, CONFIG, asks);
 
     expect(await ciPlan(query(), null, deps)).toEqual({
       code: 200,
@@ -112,6 +118,7 @@ describe("ciPlan", () => {
         all: false,
         units: ["linux"],
         decisions: judged,
+        asks,
         url: URL,
       },
     });
@@ -201,6 +208,7 @@ describe("ciPlan", () => {
         all: true,
         units: [],
         decisions: [],
+        asks: [],
         reason: "a newer push superseded this commit",
         url: URL,
       },

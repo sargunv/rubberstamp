@@ -103,6 +103,7 @@ report() {
     and (.all | type == "boolean")
     and (.units | type == "array" and all(type == "string"))
     and (.decisions // [] | type == "array")
+    and (.asks // [] | type == "array")
   ' "$response" > /dev/null 2>&1 || everything "Rubberstamp sent a malformed plan" warning
   all=$(jq -r '.all' "$response")
   units=$(jq -c '.units' "$response")
@@ -112,6 +113,25 @@ report() {
   if [[ -n "$reason" ]]; then everything "$reason" notice "$dashboard"; fi
 
   echo "Units that run: ${units} (all: ${all})"
+  jq -r '
+    .decisions // [] | .[]
+    | (if .score == null then null else (.score * 100 | round) / 100 end) as $score
+    | [
+        (if .rule != "" then .rule else empty end),
+        (if $score == null then empty else "score \($score), threshold \(.threshold)" end),
+        (if $score == null or (.since | type) != "string" then empty else "since \(.since[0:7])" end)
+      ] as $why
+    | "  \(.unit)\t\(if .run then "run" else "skip" end)\t\($why | join("; "))"
+  ' "$response" 2> /dev/null
+  if jq -e '(.asks // []) | length > 0' "$response" > /dev/null 2>&1; then
+    echo "Ask scores:"
+    jq -r '
+      .asks // [] | .[]
+      | ((.score * 100 | round) / 100) as $score
+      | (if (.since | type) == "string" then " (since \(.since[0:7]))" else "" end) as $since
+      | "  \($score)\t\(.question)\($since)"
+    ' "$response" 2> /dev/null
+  fi
   summary "### Rubberstamp CI plan" ""
   if [[ "$all" == true ]]; then
     summary "Running every unit for ${sha:0:7}."
@@ -129,6 +149,15 @@ report() {
       ] as $why
     | "| `\(.unit)` | \(if .run then "run" else "skip" end) | \($why | join("; ") | gsub("\\|"; "\\|")) |"
   ' "$response" >> "$summary_file" 2> /dev/null
+  if jq -e '(.asks // []) | length > 0' "$response" > /dev/null 2>&1; then
+    summary "" "#### Ask scores" "" "| Question | Score |" "| --- | --- |"
+    jq -r '
+      .asks // [] | .[]
+      | ((.score * 100 | round) / 100) as $score
+      | (if (.since | type) == "string" then " (since \(.since[0:7]))" else "" end) as $since
+      | "| \(.question | gsub("\\|"; "\\|"))\($since) | \($score) |"
+    ' "$response" >> "$summary_file" 2> /dev/null
+  fi
   if [[ -n "$dashboard" ]]; then summary "" "[Dashboard](${dashboard})"; fi
   finish "$all" "$units"
 }
