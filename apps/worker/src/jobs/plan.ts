@@ -11,6 +11,7 @@ import {
   planRequests,
   unitAsks,
   unitScores,
+  type AskScore,
   type Config,
   type PullFile,
   type Response,
@@ -42,10 +43,11 @@ export type PlanOutcome =
   | { status: "skipped"; reason: string; warnings?: string[] }
   /** Another job holds the claim; try again once it lapses. */
   | { status: "busy" }
-  | { status: "planned"; decisions: UnitDecision[] };
+  | { status: "planned"; decisions: UnitDecision[]; asks: AskScore[] };
 
 type Judged = {
   decisions: UnitDecision[];
+  asks: AskScore[];
   model: string | null;
   inputTokens: number;
 };
@@ -118,7 +120,11 @@ export async function runPlanJob(
         config: key.config,
         ...judged,
       });
-      return { status: "planned", decisions: judged.decisions };
+      return {
+        status: "planned",
+        decisions: judged.decisions,
+        asks: judged.asks,
+      };
     },
   );
   return outcome ?? { status: "busy" };
@@ -173,9 +179,11 @@ async function judge(
   // what they spent.
   const fallback = (rule: string): Judged => ({
     decisions: everyUnit(units, rule),
+    asks: [],
     ...asked(),
   });
   const period = budgetPeriod(deps.now?.() ?? new Date());
+  const askedScores: AskScore[] = [];
   for (const { units: group, files: changed, since } of judgments) {
     const requests =
       files.length < pull.changed_files
@@ -221,11 +229,19 @@ async function judge(
     const scores = unitScores(group, answers);
     const asks = askScores(unitAsks(group), answers);
     if (scores === null || asks === null) return fallback("selection failed");
+    for (const [question, score] of Object.entries(asks)) {
+      askedScores.push({
+        question,
+        score,
+        ...(since === undefined ? {} : { since }),
+      });
+    }
     decide(decideUnits(group, scores, asks, changedPaths(changed), since));
   }
 
   return {
     decisions: units.flatMap((unit) => decided.get(unit.id) ?? []),
+    asks: askedScores,
     ...asked(),
   };
 }

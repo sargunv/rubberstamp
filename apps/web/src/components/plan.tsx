@@ -1,4 +1,8 @@
-import type { PlanEntry, UnitDecision } from "@sargunv/rubberstamp-core";
+import type {
+  AskScore,
+  PlanEntry,
+  UnitDecision,
+} from "@sargunv/rubberstamp-core";
 
 import { Anchor } from "../ui/link.tsx";
 import { ScoreBar } from "./ledger.tsx";
@@ -73,30 +77,60 @@ function UnitNote({ decision: d }: { decision: UnitDecision }) {
 }
 
 /** Each unit's score against its threshold, and any rule that decided it. */
-export function UnitScores({ decisions }: { decisions: UnitDecision[] }) {
+export function UnitScores({
+  decisions,
+  asks = [],
+}: {
+  decisions: UnitDecision[];
+  asks?: AskScore[];
+}) {
   return (
-    <ul className="max-w-xl space-y-1.5">
-      {decisions.map((d) => (
-        <li
-          key={d.unit}
-          className="grid grid-cols-[minmax(0,9rem)_1fr_2.5rem] items-center gap-3 text-xs"
-        >
-          <span
-            className={`min-w-0 truncate font-mono ${d.run ? "" : "opacity-55"}`}
+    <div className="max-w-xl space-y-4">
+      <ul className="space-y-1.5">
+        {decisions.map((d) => (
+          <li
+            key={d.unit}
+            className="grid grid-cols-[minmax(0,9rem)_1fr_2.5rem] items-center gap-3 text-xs"
           >
-            {d.unit}
-          </span>
-          <ScoreBar
-            score={d.score ?? 0}
-            threshold={d.threshold}
-            passed={d.run}
-          />
-          <span className="text-right font-mono tabular-nums">
-            {d.score === null ? "" : d.score.toFixed(2)}
-          </span>
-          <UnitNote decision={d} />
-        </li>
-      ))}
-    </ul>
+            <span
+              className={`min-w-0 truncate font-mono ${d.run ? "" : "opacity-55"}`}
+            >
+              {d.unit}
+            </span>
+            <ScoreBar
+              score={d.score ?? 0}
+              threshold={d.threshold}
+              passed={d.run}
+            />
+            <span className="text-right font-mono tabular-nums">
+              {d.score === null ? "" : d.score.toFixed(2)}
+            </span>
+            <UnitNote decision={d} />
+          </li>
+        ))}
+      </ul>
+      {asks.length > 0 ? (
+        <ul className="space-y-1 border-t border-rule pt-3 text-xs">
+          {asks.map((ask) => (
+            <li
+              key={`${ask.since ?? ""}:${ask.question}`}
+              className="grid grid-cols-[1fr_2.5rem] items-baseline gap-3"
+            >
+              <span className="text-muted">
+                {ask.question}
+                {ask.since === undefined ? null : (
+                  <span className="ml-1 font-mono">
+                    (since {ask.since.slice(0, 7)})
+                  </span>
+                )}
+              </span>
+              <span className="text-right font-mono tabular-nums">
+                {ask.score.toFixed(2)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }

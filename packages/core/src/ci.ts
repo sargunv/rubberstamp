@@ -77,6 +77,19 @@ export const UnitDecision = v.object({
 
 export type UnitDecision = v.InferOutput<typeof UnitDecision>;
 
+/** One rule question Jev answered while planning CI, and its probability. */
+export const AskScore = v.object({
+  question: v.string(),
+  score: v.number(),
+  /**
+   * The commit where the units using this question last passed, when judged
+   * only on what changed since. Absent when judged on the whole pull request.
+   */
+  since: v.optional(v.string()),
+});
+
+export type AskScore = v.InferOutput<typeof AskScore>;
+
 export function ciUnits(config: Config): Unit[] {
   const section = config.ci;
   if (!section) return [];
